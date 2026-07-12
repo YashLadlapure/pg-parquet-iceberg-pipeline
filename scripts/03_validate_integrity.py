@@ -8,14 +8,19 @@ from db_connection import get_connection
 ERRORS = []
 
 
-def check(label: str, query: str, cur, expected=None, max_val: int = 0):
+def check(label: str, query: str, cur, expected=None, max_val=None):
+    """
+    Run query and assert result.
+    - expected: exact match check
+    - max_val:  result must be <= max_val (use max_val=0 to assert zero violations)
+    """
     cur.execute(query)
     result = cur.fetchone()[0]
     if expected is not None and result != expected:
         msg = f"  [FAIL] {label}: expected {expected}, got {result}"
         ERRORS.append(msg)
         print(msg)
-    elif max_val > 0 and int(result) > max_val:
+    elif max_val is not None and int(result) > max_val:
         msg = f"  [FAIL] {label}: {result} violations found (expected 0)"
         ERRORS.append(msg)
         print(msg)

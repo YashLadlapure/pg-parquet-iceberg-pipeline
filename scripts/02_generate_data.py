@@ -4,6 +4,7 @@ Insert order: customers -> products -> orders -> order_items
 """
 import random
 from datetime import datetime, timedelta
+
 from faker import Faker
 from db_connection import get_connection
 
@@ -12,25 +13,22 @@ random.seed(42)
 Faker.seed(42)
 
 # ---- Tunable constants ------------------------------------------------
-NUM_CUSTOMERS    = 200
-NUM_PRODUCTS     = 80
-NUM_ORDERS       = 500
+NUM_CUSTOMERS = 200
+NUM_PRODUCTS = 80
+NUM_ORDERS = 500
 MAX_ITEMS_PER_ORDER = 5
 # -----------------------------------------------------------------------
 
 CATEGORIES = ["Electronics", "Clothing", "Books", "Home & Kitchen", "Sports", "Toys"]
-STATUSES   = ["pending", "shipped", "delivered", "cancelled"]
+STATUSES = ["pending", "shipped", "delivered", "cancelled"]
 
 
 def insert_customers(cur) -> list[int]:
-    emails_seen = set()
     ids = []
     inserted = 0
     while inserted < NUM_CUSTOMERS:
+        # faker.unique.email() already guarantees uniqueness; no manual set needed
         email = faker.unique.email()
-        if email in emails_seen:
-            continue
-        emails_seen.add(email)
         cur.execute(
             """
             INSERT INTO customers (first_name, last_name, email, city, country, created_at)
