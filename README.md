@@ -1,232 +1,101 @@
 # pg-parquet-iceberg-pipeline
 
-> **PostgreSQL → Parquet → Iceberg-ready analytics pipeline**  
-> A data engineering project showcasing OLTP schema design, synthetic data generation, FK validation, and columnar export for lakehouse ingestion.
+[![CI](https://github.com/YashLadlapure/pg-parquet-iceberg-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/YashLadlapure/pg-parquet-iceberg-pipeline/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 
----
+A batch data pipeline that takes a relational e-commerce OLTP schema in PostgreSQL, validates its referential integrity, exports it to Parquet with explicit schemas, and loads it into Apache Iceberg tables.
 
-## Architecture Overview
+## What it does
 
-```
-PostgreSQL (OLTP)
-  └── customers, products, orders, order_items (with FK constraints)
-        │
-        ├── [Step 1] Create Schema
-        ├── [Step 2] Faker data generation (psycopg2)
-        ├── [Step 3] FK & integrity validation
-        ├── [Step 4] Export → Parquet (pyarrow)
-        └── [Step 5] Iceberg-style metadata inspection
-                          │
-                    parquet_output/
-                    (ready for PyIceberg / AWS Glue / Spark)
-```
+| Stage | Command | Description |
+|---|---|---|
+| Schema | `init-db` | Creates `customers`, `products`, `orders`, `order_items` with PK/FK/CHECK constraints and FK indexes |
+| Data | `generate` | Inserts reproducible synthetic data (seeded) in a single transaction |
+| Validate | `validate` | Runs referential and business-rule checks; exits non-zero on any violation |
+| Export | `export` | Streams each table to Parquet (zstd) using a fixed Arrow schema, with `NUMERIC(10,2)` mapped to `decimal128(10,2)` |
+| Inspect | `inspect` | Prints Parquet schemas and suggested Iceberg partitioning |
+| Load | `iceberg-load` | Creates Iceberg tables in a local SQL catalog (SQLite) and appends the data |
+| All | `run` | Executes the stages above in order and stops if validation fails |
 
----
+See [docs/architecture.md](docs/architecture.md) for design notes.
 
-## Project Structure
+## Quick start
 
-```
-pg-parquet-iceberg-pipeline/
-├── schema/
-│   └── create_schema.sql          # DDL: tables, PKs, FKs, indexes
-├── scripts/
-│   ├── db_connection.py           # Shared DB connection helper
-│   ├── 01_create_schema.py        # Step 1: Execute schema SQL
-│   ├── 02_generate_data.py        # Step 2: Insert Faker data
-│   ├── 03_validate_integrity.py   # Step 3: FK & count checks
-│   ├── 04_export_parquet.py       # Step 4: Export to .parquet
-│   ├── 05_iceberg_prep.py         # Step 5: Inspect for Iceberg
-│   └── run_pipeline.py            # Master runner (all steps)
-├── parquet_output/                # Auto-created; gitignored
-├── .env.example                   # Template for DB credentials
-├── .gitignore
-├── requirements.txt
-└── README.md
-```
-
----
-
-## ⚙️ External Setup Steps (Execute OUTSIDE VS Code)
-
-> These steps must be done in your **terminal / system shell** before running any Python scripts.
-
-### 1. Install PostgreSQL
-
-**macOS (Homebrew):**
-```bash
-brew install postgresql@15
-brew services start postgresql@15
-```
-
-**Ubuntu/Debian:**
-```bash
-sudo apt update
-sudo apt install postgresql postgresql-contrib -y
-sudo systemctl start postgresql
-sudo systemctl enable postgresql
-```
-
-**Windows:**  
-Download installer from https://www.postgresql.org/download/windows/ and run it.
-
----
-
-### 2. Create the Database and User
-
-```bash
-# Open the PostgreSQL shell
-psql -U postgres
-```
-
-Inside the psql shell:
-```sql
-CREATE DATABASE pipeline_db;
-CREATE USER pipeline_user WITH PASSWORD 'yourpassword';
-GRANT ALL PRIVILEGES ON DATABASE pipeline_db TO pipeline_user;
-\q
-```
-
----
-
-### 3. Clone This Repository
+Requirements: Python 3.10+, Docker (or any PostgreSQL 14+ instance).
 
 ```bash
 git clone https://github.com/YashLadlapure/pg-parquet-iceberg-pipeline.git
 cd pg-parquet-iceberg-pipeline
+
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
+pip install -e ".[iceberg]"
+
+cp .env.example .env          # set DB_PASSWORD
+docker compose up -d --wait postgres
+
+python -m pg_pipeline run
 ```
 
----
+Output:
 
-### 4. Create and Activate Python Virtual Environment
-
-**macOS/Linux:**
-```bash
-python3 -m venv venv
-source venv/bin/activate
+```
+parquet_output/   customers.parquet, products.parquet, orders.parquet, order_items.parquet
+warehouse/        Iceberg catalog (catalog.db) and table data, namespace "ecommerce"
 ```
 
-**Windows (PowerShell):**
-```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-```
+Run a single stage with `python -m pg_pipeline <command>`; use `-v` for debug logging. Without the `iceberg` extra, `run` completes the Parquet stages and skips the Iceberg load.
 
----
+## Configuration
 
-### 5. Install Python Dependencies
+Settings come from environment variables or a `.env` file (see [.env.example](.env.example)).
 
-```bash
-pip install -r requirements.txt
-```
+| Variable | Default | Purpose |
+|---|---|---|
+| `DB_HOST`, `DB_PORT` | `localhost`, `5432` | PostgreSQL endpoint |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `pipeline_db`, `pipeline_user`, empty | Credentials |
+| `OUTPUT_DIR` | `./parquet_output` | Parquet destination |
+| `WAREHOUSE_DIR` | `./warehouse` | Iceberg warehouse and catalog |
+| `SEED` | `42` | Seed for reproducible data |
 
----
+## Data quality checks
 
-### 6. Configure Environment Variables
+`validate` fails the pipeline if any of these returns a non-zero count:
 
-```bash
-cp .env.example .env
-```
+- orders without a customer; order items without an order or a product
+- duplicate customer emails
+- orders shipped before they were placed
+- shipped or delivered orders with no `shipped_at`
+- orders with no items
 
-Edit `.env` with your actual credentials:
-```
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=pipeline_db
-DB_USER=pipeline_user
-DB_PASSWORD=yourpassword
-```
-
----
-
-## ▶️ Running the Pipeline
-
-### Option A — Run all steps at once
+## Development
 
 ```bash
-cd scripts
-python run_pipeline.py
+pip install -e ".[dev]"
+make lint      # ruff check + format check
+make test      # pytest; integration tests need PostgreSQL and skip if unreachable
 ```
 
-### Option B — Run each step individually
+CI runs lint and the full test suite, including integration tests against a PostgreSQL 16 service, on Python 3.10 and 3.12. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-```bash
-cd scripts
-python 01_create_schema.py       # Creates tables in PostgreSQL
-python 02_generate_data.py       # Inserts 200 customers, 80 products, 500 orders
-python 03_validate_integrity.py  # Validates FK integrity (exits 1 on failure)
-python 04_export_parquet.py      # Exports tables to parquet_output/
-python 05_iceberg_prep.py        # Inspects Parquet schema for Iceberg readiness
+## Project layout
+
+```
+src/pg_pipeline/   config, db, generate, validate, export, describe, iceberg, cli
+sql/schema.sql     DDL
+tests/             unit and integration tests
+docs/              architecture notes
 ```
 
----
+## Tech stack
 
-## Expected Output
-
-After a successful run:
-```
-parquet_output/
-├── customers.parquet
-├── products.parquet
-├── orders.parquet
-└── order_items.parquet
-```
-
-Step 3 validation output example:
-```
-[PASS] Orphan orders (no matching customer): 0
-[PASS] Orphan order_items (no matching order): 0
-[PASS] Orphan order_items (no matching product): 0
-[PASS] Duplicate customer emails: 0
-[PASS] Negative unit_price in order_items: 0
-[OK] All integrity checks passed.
-```
-
----
-
-## Next Steps: Real Iceberg Ingestion
-
-Once the Parquet files are ready, you can ingest them into a real Iceberg catalog:
-
-### Using PyIceberg (local catalog)
-```bash
-pip install pyiceberg[pyarrow]
-```
-
-```python
-from pyiceberg.catalog import load_catalog
-catalog = load_catalog("default", **{"type": "sql", "uri": "sqlite:///iceberg.db"})
-# Create namespace and table from Parquet schema
-```
-
-### Using AWS Glue + S3
-1. Upload Parquet files to an S3 bucket
-2. Register a Glue Crawler to infer schema
-3. Use Athena or EMR Spark to query via Iceberg table format
-
-### Using Apache Spark locally
-```bash
-pip install pyspark
-# Configure Spark with iceberg-spark-runtime JAR
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| OLTP Database | PostgreSQL 15+ |
-| DB Driver | psycopg2-binary |
-| Data Generation | Faker 24 |
-| Columnar Export | pandas + pyarrow |
-| File Format | Apache Parquet |
-| Analytics Target | Apache Iceberg (PyIceberg / Glue) |
-| Language | Python 3.10+ |
-
----
+PostgreSQL 16, psycopg2, Faker, PyArrow (Parquet), PyIceberg, pytest, Ruff, GitHub Actions.
 
 ## Author
 
-**Yash Santosh Ladlapure**  
-B.Tech CSE, MIT World Peace University, Pune  
+Yash Ladlapure, B.Tech CSE, MIT World Peace University, Pune.
 [GitHub](https://github.com/YashLadlapure) | [Portfolio](https://yashladlapure.github.io/portfolio-website/)
+
+## License
+
+[MIT](LICENSE)

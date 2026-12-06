@@ -1,11 +1,13 @@
 .env
 __pycache__/
-*.pyc
-*.pyo
-parquet_output/
-venv/
+*.py[cod]
 .venv/
+venv/
 *.egg-info/
 dist/
 build/
+.pytest_cache/
+.ruff_cache/
 .DS_Store
+parquet_output/
+warehouse/
