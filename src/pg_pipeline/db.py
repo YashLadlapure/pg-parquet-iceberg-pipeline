@@ -32,7 +32,7 @@ def connect(settings: Settings) -> Iterator[Connection]:
 
 
 def create_schema(settings: Settings) -> None:
-    """(Re)create all tables from sql/schema.sql."""
+    """(Re)create all tables from the bundled schema.sql."""
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with connect(settings) as conn, conn.cursor() as cur:
         cur.execute(sql)

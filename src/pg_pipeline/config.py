@@ -8,8 +8,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_PATH = PROJECT_ROOT / "sql" / "schema.sql"
+SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
 @dataclass(frozen=True)
@@ -19,8 +18,8 @@ class Settings:
     db_name: str = "pipeline_db"
     db_user: str = "pipeline_user"
     db_password: str = ""
-    output_dir: Path = PROJECT_ROOT / "parquet_output"
-    warehouse_dir: Path = PROJECT_ROOT / "warehouse"
+    output_dir: Path = Path("parquet_output")
+    warehouse_dir: Path = Path("warehouse")
     seed: int = 42
 
     @classmethod

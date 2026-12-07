@@ -6,6 +6,8 @@
 
 A batch data pipeline that takes a relational e-commerce OLTP schema in PostgreSQL, validates its referential integrity, exports it to Parquet with explicit schemas, and loads it into Apache Iceberg tables.
 
+![Pipeline run](docs/pipeline-run.gif)
+
 ## What it does
 
 | Stage | Command | Description |
@@ -82,7 +84,7 @@ CI runs lint and the full test suite, including integration tests against a Post
 
 ```
 src/pg_pipeline/   config, db, generate, validate, export, describe, iceberg, cli
-sql/schema.sql     DDL
+src/pg_pipeline/schema.sql   DDL
 tests/             unit and integration tests
 docs/              architecture notes
 ```
