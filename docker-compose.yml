@@ -15,5 +15,23 @@ services:
       timeout: 3s
       retries: 10
 
+  # Runs the pipeline once and exits: docker compose run --rm pipeline
+  pipeline:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-pipeline_db}
+      DB_USER: ${DB_USER:-pipeline_user}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      SEED: ${SEED:-42}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    volumes:
+      - ./data:/data
+
 volumes:
   pgdata:

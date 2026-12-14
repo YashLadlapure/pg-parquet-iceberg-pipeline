@@ -11,3 +11,5 @@ build/
 .DS_Store
 parquet_output/
 warehouse/
+data/
+.coverage
