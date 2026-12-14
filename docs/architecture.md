@@ -6,7 +6,7 @@ PostgreSQL (OLTP)  --validate-->  Parquet (zstd, fixed schema)  --append-->  Ice
 
 ## Design decisions
 
-**Single package, one CLI.** Each stage is a plain function in its own module and is exposed as a subcommand, so stages can be run independently or composed by `run`. Failures return a non-zero exit code (`1` for failed validation, `2` for runtime errors).
+**Single package, one CLI.** Each stage is a plain function in its own module and is exposed as a subcommand, so stages can be run independently or composed by `run`. Failures return a non-zero exit code: `1` for failed validation, `2` for runtime errors such as an unreachable database, and `3` for invalid configuration.
 
 **Atomic data generation.** All inserts happen in one transaction. A failure leaves the database as it was after `init-db`, never with partial data. Inserts are batched with `execute_values`.
 
@@ -19,6 +19,12 @@ PostgreSQL (OLTP)  --validate-->  Parquet (zstd, fixed schema)  --append-->  Ice
 **Streaming export.** Tables are read through server-side cursors and written in batches of 50,000 rows, so memory use does not grow with table size.
 
 **Iceberg load.** Tables are created in the `ecommerce` namespace of a SQLite-backed SQL catalog. Loading drops and recreates each table, so repeated runs are idempotent. Swapping in another catalog (REST, Glue) means changing `iceberg._catalog`.
+
+**Fail fast on configuration.** Settings are parsed and range-checked once at start-up, and the password is never logged.
+
+**Logs that machines can read.** Every stage logs its start and its duration. With `LOG_FORMAT=json` each line is a JSON object with fields like `stage`, `seconds`, `check` and `violations`, which log tools can filter without regex parsing.
+
+**Container image.** The image installs the package with the Iceberg extra, runs as a non-root user and writes to `/data`. Compose waits for the PostgreSQL health check before starting it.
 
 ## Partitioning guidance
 
