@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 iceberg = ["pyiceberg[sql-sqlite]>=0.9"]
-dev = ["pytest>=8", "ruff>=0.5", "pyiceberg[sql-sqlite]>=0.9"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "pyiceberg[sql-sqlite]>=0.9"]
 
 [project.scripts]
 pg-pipeline = "pg_pipeline.cli:main"
