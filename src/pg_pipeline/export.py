@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Sequence
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+from psycopg2.extensions import connection as Connection
 
 from pg_pipeline.config import Settings
 from pg_pipeline.db import connect
@@ -59,7 +60,7 @@ SCHEMAS: dict[str, pa.Schema] = {
 }
 
 
-def rows_to_table(rows: Iterable[tuple], schema: pa.Schema) -> pa.Table:
+def rows_to_table(rows: Sequence[tuple], schema: pa.Schema) -> pa.Table:
     """Convert row tuples (in schema column order) to an Arrow table."""
     columns = list(zip(*rows, strict=True)) if rows else [()] * len(schema)
     return pa.table(
@@ -68,7 +69,8 @@ def rows_to_table(rows: Iterable[tuple], schema: pa.Schema) -> pa.Table:
     )
 
 
-def export_table(conn, table: str, out_dir: Path) -> int:
+def export_table(conn: Connection, table: str, out_dir: Path) -> int:
+    """Stream one table into ``<out_dir>/<table>.parquet``. Returns the row count."""
     schema = SCHEMAS[table]
     columns = ", ".join(schema.names)
     path = out_dir / f"{table}.parquet"
@@ -86,6 +88,7 @@ def export_table(conn, table: str, out_dir: Path) -> int:
 
 
 def export_all(settings: Settings) -> dict[str, int]:
+    """Export every table in SCHEMAS. Returns row counts per table."""
     settings.output_dir.mkdir(parents=True, exist_ok=True)
     with connect(settings) as conn:
         return {t: export_table(conn, t, settings.output_dir) for t in SCHEMAS}

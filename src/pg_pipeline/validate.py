@@ -67,7 +67,8 @@ class Result:
 
 
 def run_checks(settings: Settings) -> list[Result]:
-    results = []
+    """Log row counts, then run every check and return its result."""
+    results: list[Result] = []
     with connect(settings) as conn, conn.cursor() as cur:
         for table in TABLES:
             cur.execute(f"SELECT COUNT(*) FROM {table}")  # noqa: S608 - fixed identifiers
@@ -82,6 +83,7 @@ def run_checks(settings: Settings) -> list[Result]:
                 "PASS" if result.passed else "FAIL",
                 check.name,
                 result.violations,
+                extra={"check": check.name, "violations": result.violations},
             )
             results.append(result)
     return results

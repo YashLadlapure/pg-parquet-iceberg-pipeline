@@ -7,17 +7,21 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pyarrow.parquet as pq
 
 from pg_pipeline.config import Settings
+
+if TYPE_CHECKING:
+    from pyiceberg.catalog.sql import SqlCatalog
 
 log = logging.getLogger(__name__)
 
 NAMESPACE = "ecommerce"
 
 
-def _catalog(warehouse: Path):
+def _catalog(warehouse: Path) -> SqlCatalog:
     from pyiceberg.catalog.sql import SqlCatalog
 
     warehouse.mkdir(parents=True, exist_ok=True)
@@ -36,7 +40,7 @@ def load_iceberg(settings: Settings) -> dict[str, int]:
     if not files:
         raise FileNotFoundError(f"No .parquet files in {settings.output_dir}; run export first.")
 
-    counts = {}
+    counts: dict[str, int] = {}
     for path in files:
         identifier = f"{NAMESPACE}.{path.stem}"
         if catalog.table_exists(identifier):
@@ -44,6 +48,6 @@ def load_iceberg(settings: Settings) -> dict[str, int]:
         data = pq.read_table(path)
         table = catalog.create_table(identifier, schema=data.schema)
         table.append(data)
-        counts[path.stem] = len(table.scan().to_arrow())
+        counts[path.stem] = int(table.current_snapshot().summary["total-records"])
         log.info("Loaded %s (%d rows)", identifier, counts[path.stem])
     return counts
