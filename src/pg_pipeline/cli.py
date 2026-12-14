@@ -1,4 +1,4 @@
-"""Command-line interface: ``python -m pg_pipeline <command>``."""
+"""Load an e-commerce dataset from PostgreSQL into Parquet and Apache Iceberg."""
 
 from __future__ import annotations
 

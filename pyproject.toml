@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pg-parquet-iceberg-pipeline"
-version = "1.0.0"
+version = "1.1.0"
 description = "Batch pipeline from PostgreSQL to Parquet and Apache Iceberg with integrity validation"
 readme = "README.md"
 license = { text = "MIT" }
